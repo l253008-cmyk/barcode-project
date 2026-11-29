@@ -76,6 +76,9 @@ Bill BillingService::createBill(const Order& order, const BillInputs& inputs) {
 
     // totalPayable = subtotal - seasonalDiscount - specialDiscount
     Money totalPayable = subtotal - seasonalDiscount - specialDiscount;
+    if (totalPayable.paisa() < 0) {
+        totalPayable = Money();
+    }
 
     // If amountReceived is zero/unspecified, default it to totalPayable
     Money received = inputs.amountReceived;

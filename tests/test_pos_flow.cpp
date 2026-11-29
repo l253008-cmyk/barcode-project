@@ -152,6 +152,46 @@ int main() {
         ok &= checkTrue("SUGAR stock reduced to 24.0", sugar->availableQty == 24.0);
     }
 
+    // 8. Test 0-price product addition and purchasing
+    Product freeSample{4, "10", "100004", "SAMPLE", "Free Sample Item", MeasurementUnit::Count,
+                       Money::parse("0.00"), Money::parse("0.00"), Money::parse("0.00"), 10.0, "path4.bmp"};
+    productRepo.add(freeSample);
+    auto addedSample = productRepo.findByBarcode("100004");
+    ok &= checkTrue("0-price product added", addedSample.has_value() && addedSample->unitPrice.paisa() == 0);
+
+    // 9. Test insufficient payment checkout: stock must NOT be deducted and order remains active/editable
+    orderService.start();
+    orderService.addItem("100001", 1.0);  // TEA price: 350.00, tax: 17.50, discount: 10.00 -> payable: 357.50
+    orderService.addItem("100004", 2.0);  // SAMPLE price: 0.00
+    orderService.setCustomer("Bob", "0311-1111111");
+    orderService.setPayment(PaymentMode::Cash, "-");
+
+    // Attempt checkout with only 50.00 PKR (insufficient payment)
+    ok &= checkThrowsAs<PosError>("Insufficient payment throws PosError", [&]() {
+        checkoutService.checkout(0.0, Money::parse("50.00"));
+    });
+
+    // Verify stock of TEA was NOT deducted (still 38.0) and SAMPLE was NOT deducted (still 10.0)
+    tea = productRepo.findByBarcode("100001");
+    ok &= checkTrue("TEA stock not deducted on failed checkout", tea.has_value() && tea->availableQty == 38.0);
+    auto sampleItem = productRepo.findByBarcode("100004");
+    ok &= checkTrue("SAMPLE stock not deducted on failed checkout", sampleItem.has_value() && sampleItem->availableQty == 10.0);
+
+    // Verify order draft is STILL active and editable
+    ok &= checkTrue("Order remains active after failed payment", orderService.hasActiveDraft());
+    orderService.addItem("100004", 1.0); // Now 3 samples total
+
+    // Now complete checkout with full payment
+    Bill successBill = checkoutService.checkout(0.0, Money::parse("400.00"));
+    ok &= checkResult("Checkout succeeded with full payment", "357.50", successBill.totalPayable.toString());
+    ok &= checkResult("Change calculated accurately", "42.50", successBill.balanceReturned.toString());
+
+    // Verify stock is deducted ONLY now
+    tea = productRepo.findByBarcode("100001");
+    ok &= checkTrue("TEA stock deducted after valid checkout", tea.has_value() && tea->availableQty == 37.0);
+    sampleItem = productRepo.findByBarcode("100004");
+    ok &= checkTrue("SAMPLE stock deducted after valid checkout", sampleItem.has_value() && sampleItem->availableQty == 7.0);
+
     // Cleanup
     std::remove(productPath.c_str());
     std::remove(orderPath.c_str());

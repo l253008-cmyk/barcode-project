@@ -72,7 +72,7 @@ void ProductTab::setupUi() {
 
     addGrid->addWidget(new QLabel("Price (PKR):", addBox), 5, 0);
     priceSpin_ = new QDoubleSpinBox(addBox);
-    priceSpin_->setRange(0.01, 999999.0);
+    priceSpin_->setRange(0.0, 999999.0);
     priceSpin_->setValue(100.0);
     priceSpin_->setDecimals(2);
     addGrid->addWidget(priceSpin_, 5, 1);
@@ -132,7 +132,7 @@ void ProductTab::setupUi() {
 
     editGrid->addWidget(new QLabel("Price (PKR):", editBox), 3, 0);
     editPrice_ = new QDoubleSpinBox(editBox);
-    editPrice_->setRange(0.01, 999999.0);
+    editPrice_->setRange(0.0, 999999.0);
     editPrice_->setDecimals(2);
     editGrid->addWidget(editPrice_, 3, 1);
 

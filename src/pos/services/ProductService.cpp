@@ -119,6 +119,9 @@ Product ProductService::addProduct(const string& categoryId, const string& name,
     if (startingQty < 0) {
         throw PosError("Initial quantity cannot be negative");
     }
+    if (price.paisa() < 0) {
+        throw PosError("Price cannot be negative");
+    }
 
     // Check acronym uniqueness
     vector<Product> existing = allProducts();
