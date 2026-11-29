@@ -2,6 +2,7 @@
 // Implements checkout completion.
 
 #include "pos/services/CheckoutService.hpp"
+#include "pos/common/PosError.hpp"
 
 CheckoutService::CheckoutService(OrderService& orders,
     BillingService& billing,
@@ -19,17 +20,41 @@ Bill CheckoutService::checkout() {
 }
 
 Bill CheckoutService::checkout(double specialPercent, Money amountReceived) {
+    if (!orders_.hasActiveDraft()) {
+        throw PosError("No active order to checkout");
+    }
+
+    const Order& draft = orders_.draft();
+    if (draft.lines.empty()) {
+        throw PosError("Cannot finalize an order with no items");
+    }
+
     bool wasEditing = orders_.isEditingExisting();
-    Order order = wasEditing ? orders_.finalizeEdit() : orders_.finalize();
 
     double seasonPercent = 0.0;
     if (seasons_) {
-        auto opt = seasons_->percentFor(order.date);
+        auto opt = seasons_->percentFor(draft.date);
         if (opt.has_value()) {
             seasonPercent = *opt;
         }
     }
 
+    // 1. Pre-validate bill calculation and payment on draft BEFORE modifying stock or order state.
+    // If amountReceived is less than totalPayable, createBill will throw PosError right here,
+    // keeping the order active, editable, and ensuring zero stock deduction.
+    BillInputs preInputs;
+    preInputs.billId = "PRECHECK";
+    preInputs.date = draft.date;
+    preInputs.time = draft.time;
+    preInputs.seasonPercent = seasonPercent;
+    preInputs.specialPercent = specialPercent;
+    preInputs.amountReceived = amountReceived;
+    billing_.createBill(draft, preInputs);
+
+    // 2. Pre-validation succeeded: now finalize the order and adjust inventory stock.
+    Order order = wasEditing ? orders_.finalizeEdit() : orders_.finalize();
+
+    // 3. Create the finalized bill and persist it.
     BillInputs inputs;
     inputs.date = order.date;
     inputs.time = order.time;

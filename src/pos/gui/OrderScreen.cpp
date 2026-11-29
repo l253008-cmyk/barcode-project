@@ -526,8 +526,15 @@ void OrderScreen::recalculateTotals() {
         }
 
         Money received = Money::fromDouble(recVal);
-        Money balance = (received.paisa() >= bill.totalPayable.paisa()) ? (received - bill.totalPayable) : Money();
-        balanceReturnedLabel_->setText(QString::fromStdString(balance.toString()) + " PKR");
+        if (received.paisa() >= bill.totalPayable.paisa()) {
+            Money balance = received - bill.totalPayable;
+            balanceReturnedLabel_->setText(QString::fromStdString(balance.toString()) + " PKR");
+            balanceReturnedLabel_->setStyleSheet("font-size: 14px; font-weight: bold; color: #16a34a;");
+        }
+        else {
+            balanceReturnedLabel_->setText("Insufficient Payment");
+            balanceReturnedLabel_->setStyleSheet("font-size: 13px; font-weight: bold; color: #dc2626;");
+        }
     }
     catch (const std::exception&) {
         // Fallback
@@ -535,6 +542,11 @@ void OrderScreen::recalculateTotals() {
 }
 
 void OrderScreen::generateBill() {
+    if (!orders_.hasActiveDraft() || orders_.draft().lines.empty()) {
+        setStatus("Cannot generate bill: cart is empty.", true);
+        return;
+    }
+
     try {
         std::string customer = customerEdit_->text().trimmed().toStdString();
         if (customer.empty()) customer = "Walk-in";
@@ -548,6 +560,16 @@ void OrderScreen::generateBill() {
 
         double specialPercent = specialDiscountSpin_->value();
         Money received = Money::fromDouble(amountReceivedSpin_->value());
+
+        // Pre-check payment sufficiency so order stays completely active and editable
+        Bill preview = checkout_.previewBill(orders_.draft(), specialPercent, Money());
+        if (received.paisa() > 0 && received.paisa() < preview.totalPayable.paisa()) {
+            setStatus(QString("Amount received (%1 PKR) is less than total payable (%2 PKR). Please enter sufficient payment.")
+                .arg(QString::fromStdString(received.toString()),
+                    QString::fromStdString(preview.totalPayable.toString())),
+                true);
+            return;
+        }
 
         Order finalizedOrder = orders_.draft();
         Bill bill = checkout_.checkout(specialPercent, received);
