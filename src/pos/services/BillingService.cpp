@@ -35,6 +35,9 @@ Bill BillingService::createBill(const Order& order) {
     bill.totalTax = totalTax;
     bill.totalDiscount = totalDiscount;
     bill.totalPayable = totalWithoutTax + totalTax - totalDiscount;
+    if (bill.totalPayable < Money()) {
+        bill.totalPayable = Money();
+    }
     bill.status = toString(order.status);
     return bill;
 }
