@@ -196,6 +196,14 @@ int main() {
     }
     assert(threwDuplicate);
 
+    // 0-price product check
+    Product freeProd = { 5, "10", "100005", "FREE", "Free Sample Item", MeasurementUnit::Count,
+                         Money::parse("0.00"), Money::parse("0.00"), Money::parse("0.00"),
+                         20, "data/barcodes/100005.bmp" };
+    service.addProduct(freeProd);
+    assert(service.allProducts().size() == 5);
+    assert(repository.findById(5)->unitPrice.paisa() == 0);
+
     cout << "test_product_service: all passed" << endl;
     return 0;
 }
